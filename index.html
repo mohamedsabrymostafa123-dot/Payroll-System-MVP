@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PayMaster PRO 2026</title>
+
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700;900&family=Tajawal:wght@300;400;500;700;800;900&display=swap" rel="stylesheet">
+
+    <!-- Icons -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+
+    <!-- Tailwind (utility helpers only — layout handled by styles.css) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- SweetAlert2 -->
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+    <!-- Application Styles -->
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body class="pb-20">
+
+<!-- ══════════════════════ NAV ══════════════════════ -->
+<nav class="nav-bar">
+    <div style="display:flex;align-items:center;gap:0">
+        <h1 class="nav-logo">Pay<span class="gold">Master</span><span class="pro">PRO 2026</span></h1>
+        <div class="dev-card hidden md:flex">
+            <div class="dev-dot"></div>
+            <span class="dev-name">م. محمد صبري</span>
+        </div>
+    </div>
+    <div class="nav-actions">
+        <button onclick="exportToExcel()" class="nav-btn" title="تصدير كشف Excel">
+            <i class="fas fa-file-excel"></i>Excel
+        </button>
+        <button onclick="exportBackup()" class="nav-btn">
+            <i class="fas fa-download"></i>نسخة احتياطية
+        </button>
+        <label class="nav-btn" style="cursor:pointer">
+            <i class="fas fa-upload"></i>استعادة
+            <input type="file" id="restoreFile" accept=".json" onchange="importBackup(event)" class="hidden">
+        </label>
+        <button onclick="printAllSalaries()" class="nav-btn">
+            <i class="fas fa-print"></i>كشف الرواتب
+        </button>
+        <button id="archiveBtn" onclick="archiveMonth()" class="nav-btn accent">
+            إغلاق الشهر
+        </button>
+        <button id="exitArchive" onclick="exitArchiveMode()" class="nav-btn danger hidden">
+            خروج من الأرشيف
+        </button>
+    </div>
+</nav>
+
+<!-- ══════════════════════ ARCHIVE BANNER ══════════════════════ -->
+<!--
+    [جديد - متطلب 2] بانر وضع الأرشيف التفاعلي
+    يظهر عند فتح أي شهر من الأرشيف بدلاً من الشهر الحالي
+    اللون الأصفر/البرتقالي يعني "قراءة + تعديل محمي"
+-->
+<div id="archiveBanner" class="hidden"
+     style="background:linear-gradient(135deg,#78350f,#92400e);
+            color:#fef3c7;
+            padding:10px 20px;
+            display:flex;
+            align-items:center;
+            justify-content:space-between;
+            flex-wrap:wrap;
+            gap:8px;
+            font-family:'Cairo',sans-serif;
+            font-size:12px;
+            font-weight:700;
+            border-bottom:2px solid #f59e0b;
+            position:sticky;top:56px;z-index:900;">
+    <div style="display:flex;align-items:center;gap:10px">
+        <span style="font-size:16px">🔒</span>
+        <div>
+            <div style="font-weight:900;font-size:13px">
+                وضع القراءة والتعديل المحمي للشهر:
+                <span id="archiveBannerDate" style="color:#fbbf24"></span>
+                <span id="archiveAuditCount" style="font-size:10px;color:#fde68a;margin-right:6px"></span>
+            </div>
+            <div style="font-size:10px;opacity:.8">التعديلات تتطلب تأكيداً وتُسجَّل في Audit Log تلقائياً</div>
+        </div>
+    </div>
+    <div style="display:flex;gap:8px">
+        <button onclick="showAuditLog()"
+                style="background:rgba(251,191,36,.2);border:1px solid #f59e0b;color:#fef3c7;padding:5px 14px;border-radius:8px;font-family:'Cairo';font-weight:900;cursor:pointer;font-size:11px">
+            📋 سجل التعديلات
+        </button>
+        <button onclick="exitArchiveMode()"
+                style="background:#ef4444;border:none;color:white;padding:5px 14px;border-radius:8px;font-family:'Cairo';font-weight:900;cursor:pointer;font-size:11px">
+            ✕ خروج من الأرشيف
+        </button>
+    </div>
+</div>
+
+<!-- ══════════════════════ MAIN ══════════════════════ -->
+<div class="container-main" style="max-width:1280px;margin:0 auto;padding:20px 16px">
+
+    <!-- Stats -->
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:16px">
+        <div onclick="showStatDetail('salary')" class="stat-card blue">
+            <div class="stat-icon" style="background:rgba(59,127,212,.12);color:var(--accent-blue)">
+                <i class="fas fa-coins"></i>
+            </div>
+            <div class="stat-label" style="color:var(--accent-blue)">إجمالي الأساسي</div>
+            <div class="stat-value" style="color:var(--text-primary)" id="totalSalary">0</div>
+            <div style="font-size:10px;color:var(--text-muted);margin-top:4px">ج.م</div>
+        </div>
+        <div onclick="showStatDetail('deductions')" class="stat-card rose">
+            <div class="stat-icon" style="background:rgba(240,71,106,.12);color:var(--accent-rose)">
+                <i class="fas fa-arrow-down"></i>
+            </div>
+            <div class="stat-label" style="color:var(--accent-rose)">إجمالي الخصومات</div>
+            <div class="stat-value" style="color:var(--text-primary)" id="totalDeductions">0</div>
+            <div style="font-size:10px;color:var(--text-muted);margin-top:4px">ج.م</div>
+        </div>
+        <div onclick="showStatDetail('net')" class="stat-card green">
+            <div class="stat-icon" style="background:rgba(16,201,138,.12);color:var(--accent-emerald)">
+                <i class="fas fa-wallet"></i>
+            </div>
+            <div class="stat-label" style="color:var(--accent-emerald)">إجمالي الصافي</div>
+            <div class="stat-value" style="color:var(--text-primary)" id="totalNet">0</div>
+            <div style="font-size:10px;color:var(--text-muted);margin-top:4px">ج.م</div>
+        </div>
+    </div>
+
+    <!-- Control Panel -->
+    <div class="control-panel">
+        <div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;align-items:flex-end">
+            <div style="flex:1;min-width:200px">
+                <div style="position:relative">
+                    <i class="fas fa-search" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);color:var(--text-muted);font-size:12px"></i>
+                    <input type="text" id="searchInput" onkeyup="searchEmployees()"
+                           placeholder="ابحث بالاسم أو الوظيفة..."
+                           class="cp-input" style="padding-right:36px">
+                </div>
+            </div>
+            <div class="date-chip">
+                <i class="fas fa-calendar-alt" style="color:var(--accent-amber);font-size:13px"></i>
+                <div>
+                    <div style="font-size:8px;color:var(--accent-amber);font-weight:900;letter-spacing:1px;text-transform:uppercase;margin-bottom:2px">تاريخ التسجيل</div>
+                    <input type="date" id="logDatePicker" onchange="onDateChange()">
+                </div>
+            </div>
+        </div>
+
+        <!-- Add Employee Form -->
+        <div id="addBox" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <div style="flex:1;min-width:160px">
+                <label class="cp-label">اسم الموظف</label>
+                <input type="text" id="nameInput" placeholder="الاسم كاملاً"
+                       class="cp-input" data-row="1" data-col="0">
+            </div>
+            <div style="flex:1;min-width:120px">
+                <label class="cp-label">الوظيفة</label>
+                <input type="text" id="jobInput" placeholder="المسمى الوظيفي"
+                       class="cp-input" data-row="1" data-col="1">
+            </div>
+            <div style="width:110px">
+                <label class="cp-label">المرتب</label>
+                <input type="number" id="salaryInput" onwheel="this.blur()" placeholder="0"
+                       class="cp-input" style="text-align:center" data-row="1" data-col="2">
+            </div>
+            <button onclick="addEmp()" class="add-btn" data-row="1" data-col="3">+ إضافة</button>
+        </div>
+    </div>
+
+    <!-- Employee Table -->
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th style="width:42px">#</th>
+                    <th style="text-align:right">بيانات الموظف</th>
+                    <th>تسجيل سريع</th>
+                    <th style="width:180px">حالة اليوم</th>
+                    <th style="width:110px">إدارة</th>
+                </tr>
+            </thead>
+            <tbody id="tableBody"></tbody>
+        </table>
+    </div>
+
+    <!-- Archive & Trash -->
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+        <div class="bottom-panel no-scrollbar">
+            <div class="panel-header">
+                <span class="panel-title">الأرشيف الرقمي</span>
+                <i class="fas fa-archive" style="color:var(--text-muted);font-size:11px"></i>
+            </div>
+            <div id="archiveList"></div>
+        </div>
+        <div class="bottom-panel no-scrollbar"
+             style="background:rgba(240,71,106,.03);border-color:rgba(240,71,106,.1)">
+            <div class="panel-header">
+                <span class="panel-title" style="color:rgba(240,71,106,.6)">سلة المهملات</span>
+                <i class="fas fa-trash-alt" style="color:rgba(240,71,106,.3);font-size:11px"></i>
+            </div>
+            <div id="trashList"></div>
+        </div>
+    </div>
+</div>
+
+<!-- ══════════════════════ DEVELOPER SIGNATURE ══════════════════════ -->
+<footer style="
+    font-family:'Cairo',sans-serif;
+    text-align:center;
+    padding:18px 20px;
+    margin-top:8px;
+    border-top:1px solid rgba(255,255,255,.06);
+    background:rgba(15,23,42,.6);
+    backdrop-filter:blur(8px);
+">
+    <div style="display:inline-flex;align-items:center;gap:10px;
+                background:linear-gradient(135deg,rgba(59,127,212,.1),rgba(251,191,36,.08));
+                border:1px solid rgba(251,191,36,.2);
+                border-radius:12px;padding:10px 22px;">
+        <div style="width:8px;height:8px;border-radius:50%;background:#fbbf24;
+                    box-shadow:0 0 8px #fbbf24;animation:pulse 2s infinite"></div>
+        <div>
+            <div style="font-size:13px;font-weight:900;color:#e8f0fb;letter-spacing:.5px">
+                Pay<span style="color:#fbbf24">Master</span> PRO 2026
+            </div>
+            <div style="font-size:10px;color:#94a3b8;margin-top:2px">
+                تم التطوير والإنشاء بواسطة
+                <span style="color:#fbbf24;font-weight:900"> المهندس محمد صبري</span>
+            </div>
+        </div>
+    </div>
+</footer>
+
+<!-- ══════════════════════ DRAWER ══════════════════════ -->
+<div id="drawerOverlay" onclick="handleOverlayClick(event)" class="hidden">
+    <div class="drawer-panel" onclick="event.stopPropagation()">
+
+        <!-- Drawer Header -->
+        <div class="drawer-header">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start">
+                <div>
+                    <h2 class="drawer-name" id="dName">الاسم</h2>
+                    <p class="drawer-job" id="dJob"></p>
+                </div>
+                <div style="display:flex;gap:6px;align-items:center">
+                    <button onclick="printEmployee()" class="nav-btn" style="font-size:10px">
+                        <i class="fas fa-print"></i>طباعة
+                    </button>
+                    <button onclick="closeDrawer()"
+                            style="background:rgba(240,71,106,.1);border:1px solid rgba(240,71,106,.2);color:var(--accent-rose);width:32px;height:32px;border-radius:8px;cursor:pointer;font-size:16px;font-weight:900;font-family:'Cairo',sans-serif">
+                        ✕
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div style="padding:16px;display:flex;flex-direction:column;gap:12px">
+
+            <!-- Net Salary Card -->
+            <div class="net-card">
+                <div style="font-size:10px;color:var(--text-muted);letter-spacing:2px;text-transform:uppercase;margin-bottom:6px">صافي المستحق</div>
+                <div class="net-amount" id="dNet">0 <span class="net-unit">ج.م</span></div>
+                <div id="dChange" class="hidden" style="color:var(--accent-amber);font-size:11px;margin-top:6px;font-weight:900"></div>
+            </div>
+
+            <!-- Attendance Summary -->
+            <div class="sec">
+                <div class="sec-hd">
+                    <span>ملخص الحضور</span>
+                    <i class="fas fa-calendar-check" style="color:var(--text-muted)"></i>
+                </div>
+                <div class="sec-bd" style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px">
+                    <div class="att-stat">
+                        <div class="att-stat-val" style="color:var(--accent-emerald)" id="stat-h">0</div>
+                        <div class="att-stat-lbl" style="color:var(--accent-emerald)">حضور</div>
+                    </div>
+                    <div class="att-stat">
+                        <div class="att-stat-val" style="color:var(--accent-rose)" id="stat-g">0</div>
+                        <div class="att-stat-lbl" style="color:var(--accent-rose)">غياب</div>
+                    </div>
+                    <div class="att-stat">
+                        <div class="att-stat-val" style="color:#a5b4fc" id="stat-r">0</div>
+                        <div class="att-stat-lbl" style="color:#a5b4fc">رسمي</div>
+                    </div>
+                    <div class="att-stat">
+                        <div class="att-stat-val" style="color:#fcd34d" id="stat-m">0</div>
+                        <div class="att-stat-lbl" style="color:#fcd34d">مرضي</div>
+                    </div>
+                    <div class="att-stat">
+                        <div class="att-stat-val" style="color:#c4b5fd" id="stat-v">0</div>
+                        <div class="att-stat-lbl" style="color:#c4b5fd">عيد/رسمي</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Employee Settings -->
+            <div class="sec">
+                <div class="sec-hd">
+                    <span>إعدادات الموظف</span>
+                    <button onclick="toggleEmpSettings()" id="empSettingsToggleBtn"
+                            style="background:none;border:none;color:var(--accent-blue);font-size:10px;font-weight:900;cursor:pointer;font-family:'Cairo',sans-serif">
+                        إظهار ▼
+                    </button>
+                </div>
+                <div id="empSettingsPanel" class="hidden">
+                    <div class="sec-bd" style="display:flex;flex-direction:column;gap:12px">
+
+                        <!-- Divisor -->
+                        <div>
+                            <label class="d-label">قاسم الراتب</label>
+                            <div style="display:flex;gap:6px">
+                                <button onclick="setEmpDivisor(26)" id="emp-div-26" class="div-btn">26 يوم</button>
+                                <button onclick="setEmpDivisor(30)" id="emp-div-30" class="div-btn active-div">30 يوم</button>
+                            </div>
+                        </div>
+
+                        <!-- Daily Hours -->
+                        <div>
+                            <label class="d-label">ساعات العمل اليومية</label>
+                            <input type="number" id="emp-hours" onwheel="this.blur()"
+                                   onchange="saveEmpSettings()" min="1" max="16"
+                                   class="d-input" placeholder="8">
+                        </div>
+
+                        <!-- Leave Balance -->
+                        <div>
+                            <label class="d-label">رصيد الإجازات الشهري (أيام)</label>
+                            <input type="number" id="emp-leave" onwheel="this.blur()"
+                                   onchange="saveEmpSettings()" min="0" max="30"
+                                   class="d-input" placeholder="0">
+                        </div>
+
+                        <!-- Monthly Loan -->
+                        <!-- ══ منظومة السلف الذكية ══ -->
+<div style="background:rgba(59,127,212,.04);border:1px solid rgba(59,127,212,.15);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px;">
+
+    <!-- عنوان المنظومة -->
+    <div style="font-size:9px;font-weight:900;letter-spacing:1.5px;text-transform:uppercase;color:var(--accent-blue);border-bottom:1px solid rgba(59,127,212,.15);padding-bottom:6px">
+        💳 منظومة السلف الذكية
+    </div>
+
+    <!-- الحقل الأول: إجمالي السلفة المتبقية -->
+    <div>
+        <label class="d-label">إجمالي السلفة المتبقية (ج.م)</label>
+        <input type="number"
+               id="emp-loan-balance"
+               onwheel="this.blur()"
+               onchange="saveEmpSettings()"
+               min="0"
+               class="d-input"
+               style="background:rgba(240,71,106,.06);border-color:rgba(240,71,106,.25)"
+               placeholder="0">
+        <p style="font-size:9px;color:var(--text-muted);margin-top:4px">
+            الرصيد الإجمالي المتبقي من السلفة — يُخفَّض تلقائياً كل شهر
+        </p>
+    </div>
+
+    <!-- الحقل الثاني: القسط الشهري -->
+    <div>
+        <label class="d-label">قسط السلفة الشهري (ج.م)</label>
+        <input type="number"
+               id="emp-monthly-loan"
+               onwheel="this.blur()"
+               onchange="saveEmpSettings()"
+               min="0"
+               class="d-input"
+               style="background:rgba(59,127,212,.06);border-color:rgba(59,127,212,.2)"
+               placeholder="0">
+        <p style="font-size:9px;color:var(--text-muted);margin-top:4px">
+            المبلغ الثابت الذي يُخصم شهرياً — يتوقف تلقائياً عند تصفير الرصيد
+        </p>
+    </div>
+
+    <!-- شريط الحالة الذكي (يُحدَّث تلقائياً من refreshDrawerCalc) -->
+    <div id="loan-status-display"
+         style="font-size:10px;font-weight:900;background:rgba(0,0,0,.15);border-radius:8px;padding:7px 10px;text-align:center">
+    </div>
+
+</div>
+                        </div>
+
+                        <!-- Insurance Base -->
+                        <div>
+                            <label class="d-label">أجر الاشتراك التأميني الفعلي (ج.م)</label>
+                            <input type="number" id="emp-ins-base" onwheel="this.blur()"
+                                   onchange="saveEmpSettings()" min="1850" max="15700"
+                                   class="d-input" placeholder="1850 - 15700">
+                            <p style="font-size:9px;color:var(--text-muted);margin-top:4px">الحد الأدنى 1,850 ج.م — الحد الأقصى 15,700 ج.م (2026)</p>
+                        </div>
+
+                        <!-- ══ نظام إدارة الرواتب [جديد] ══ -->
+<div style="background:rgba(16,201,138,.04);border:1px solid rgba(16,201,138,.2);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px;margin-top:4px;">
+
+    <!-- عنوان القسم -->
+    <div style="font-size:9px;font-weight:900;letter-spacing:1.5px;text-transform:uppercase;color:var(--accent-emerald);border-bottom:1px solid rgba(16,201,138,.15);padding-bottom:6px">
+        💰 إدارة الراتب الأساسي
+    </div>
+
+    <!-- عرض الراتب الحالي -->
+    <div id="salary-current-display"
+         style="font-size:12px;font-weight:900;color:var(--text-secondary);background:rgba(0,0,0,.15);border-radius:8px;padding:7px 10px;text-align:center">
+        الراتب الحالي: —
+    </div>
+
+    <!-- الخيار الأول: تعديل كامل -->
+    <div>
+        <label class="d-label">تعديل كامل — راتب جديد (ج.م)</label>
+        <div style="display:flex;gap:6px">
+            <input type="number"
+                   id="salary-new-val"
+                   onwheel="this.blur()"
+                   min="0"
+                   class="d-input"
+                   style="flex:1;background:rgba(16,201,138,.06);border-color:rgba(16,201,138,.3)"
+                   placeholder="مثال: 8500">
+            <button onclick="applySalaryDirect()"
+                    class="act-btn emerald"
+                    style="white-space:nowrap;padding:9px 14px;font-size:12px">
+                تطبيق
+            </button>
+        </div>
+    </div>
+
+    <!-- الخيار الثاني: تعديل بالنسبة المئوية -->
+    <div>
+        <label class="d-label">تعديل بالنسبة المئوية</label>
+        <div style="display:flex;gap:6px">
+            <select id="salary-pct-mode" class="d-input" style="flex:0 0 90px;font-size:11px">
+                <option value="increase">زيادة +</option>
+                <option value="decrease">تقليص −</option>
+            </select>
+            <input type="number"
+                   id="salary-pct-val"
+                   onwheel="this.blur()"
+                   min="0"
+                   max="100"
+                   class="d-input"
+                   style="flex:1;background:rgba(59,127,212,.06);border-color:rgba(59,127,212,.25)"
+                   placeholder="مثال: 10">
+            <button onclick="applySalaryPercent()"
+                    class="act-btn blue"
+                    style="white-space:nowrap;padding:9px 14px;font-size:12px">
+                تطبيق %
+            </button>
+        </div>
+        <p style="font-size:9px;color:var(--text-muted);margin-top:4px">
+            مثال: زيادة 10% على راتب 5000 = 5500 ج.م — سيُحدَّث وعاء التأمين تلقائياً
+        </p>
+    </div>
+
+</div><!-- /salary management -->
+
+                        <!-- Friday Work Toggle -->
+                        <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0">
+                            <div>
+                                <p style="font-size:12px;font-weight:900;color:var(--text-secondary)">احتساب العمل أيام الجمعة (×2)</p>
+                                <p style="font-size:9px;color:var(--text-muted)">راحة أسبوعية — قانون العمل المصري</p>
+                            </div>
+                            <label class="tog">
+                                <input type="checkbox" id="emp-friday"
+                                       onchange="saveEmpSettings();toggleFridayInput()">
+                                <span class="tog-sl"></span>
+                            </label>
+                        </div>
+                        <div id="fridayDaysBox" class="hidden">
+                            <label class="d-label">عدد أيام الجمعة المشغولة</label>
+                            <input type="number" id="emp-friday-days" onwheel="this.blur()"
+                                   onchange="saveEmpSettings()" min="0" max="5"
+                                   class="d-input"
+                                   style="background:rgba(139,92,246,.06);border-color:rgba(139,92,246,.2)"
+                                   placeholder="0">
+                        </div>
+
+                        <!-- Insurance Toggle -->
+                        <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0">
+                            <div>
+                                <p style="font-size:12px;font-weight:900;color:var(--text-secondary)">التأمينات الاجتماعية (11%)</p>
+                                <p id="emp-ins-val" style="font-size:9px;color:var(--text-muted)"></p>
+                            </div>
+                            <label class="tog">
+                                <input type="checkbox" id="emp-ins" onchange="saveEmpSettings()">
+                                <span class="tog-sl"></span>
+                            </label>
+                        </div>
+
+                        <!-- Tax Toggle -->
+                        <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0">
+                            <div>
+                                <p style="font-size:12px;font-weight:900;color:var(--text-secondary)">ضريبة كسب العمل</p>
+                                <p id="emp-tax-val" style="font-size:9px;color:var(--text-muted)"></p>
+                            </div>
+                            <label class="tog">
+                                <input type="checkbox" id="emp-tax" onchange="saveEmpSettings()">
+                                <span class="tog-sl"></span>
+                            </label>
+                        </div>
+
+                        <!-- Martyrs Fund Toggle -->
+                        <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0">
+                            <p style="font-size:12px;font-weight:900;color:var(--text-secondary)">صندوق الشهداء (0.5 في الألف)</p>
+                            <label class="tog">
+                                <input type="checkbox" id="emp-martyrs" onchange="saveEmpSettings()">
+                                <span class="tog-sl"></span>
+                            </label>
+                        </div>
+
+                    </div><!-- /sec-bd -->
+
+                    <!-- Deduction Details (shown when any deduction is active) -->
+                    <div id="deductionDetails" class="hidden" style="border-top:1px solid var(--border)">
+                        <div class="sec-bd" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center">
+                            <div class="ded-card">
+                                <p style="color:var(--text-muted);margin-bottom:4px">تأمينات موظف</p>
+                                <p id="d-ins-emp" style="color:var(--accent-rose)">0 ج</p>
+                            </div>
+                            <div class="ded-card">
+                                <p style="color:var(--text-muted);margin-bottom:4px">ضريبة</p>
+                                <p id="d-tax" style="color:#fb923c">0 ج</p>
+                            </div>
+                            <div class="ded-card">
+                                <p style="color:var(--text-muted);margin-bottom:4px">صندوق شهداء</p>
+                                <p id="d-martyrs" style="color:var(--text-secondary)">0 ج</p>
+                            </div>
+                        </div>
+                        <div style="padding:0 14px 12px">
+                            <div class="ded-card" style="border-color:rgba(59,127,212,.2)">
+                                <p style="color:var(--text-muted);margin-bottom:4px">حصة الشركة في التأمينات (18.75%) - لا تُخصم</p>
+                                <p id="d-ins-comp" style="color:var(--accent-blue)">0 ج</p>
+                            </div>
+                        </div>
+                    </div>
+
+                </div><!-- /empSettingsPanel -->
+            </div><!-- /sec -->
+
+            <!-- Tab Bar -->
+            <div class="tab-bar">
+                <button onclick="switchTab('actions')"  id="btn-actions"  class="tab-btn active">الإجراءات</button>
+                <button onclick="switchTab('medical')"  id="btn-medical"  class="tab-btn">مرضي / طبي</button>
+                <button onclick="switchTab('history')"  id="btn-history"  class="tab-btn">السجل</button>
+            </div>
+
+            <!-- ── Tab: Actions ── -->
+            <div id="tab-actions" style="display:flex;flex-direction:column;gap:10px">
+
+                <!-- Overtime -->
+                <div class="sec">
+                    <div class="sec-hd">
+                        <span>ساعات إضافية</span>
+                        <i class="fas fa-clock" style="color:var(--text-muted)"></i>
+                    </div>
+                    <div class="sec-bd" style="display:flex;flex-direction:column;gap:8px">
+                        <div style="display:flex;gap:6px">
+                            <select id="otType" class="d-input" style="flex:1">
+<option value="1.35">نهاري × 1.35</option>
+<option value="1.70">ليلي × 1.70</option>
+<option value="2.0">عطلة/عيد × 2.0</option>
+                            </select>
+                            <input type="number" id="extraHours" placeholder="عدد الساعات"
+                                   onwheel="this.blur()" class="d-input" style="flex:1">
+                            <button onclick="calculateExtraSmart()" class="act-btn emerald"
+                                    style="white-space:nowrap;padding:9px 14px">إضافة</button>
+                        </div>
+                        <p id="otPreview" class="hidden"
+                           style="color:var(--accent-emerald);font-size:11px;text-align:center;font-weight:900"></p>
+                    </div>
+                </div>
+
+                <!-- Lateness -->
+                <div class="sec">
+                    <div class="sec-hd">
+                        <span>تأخير (بالدقائق)</span>
+                        <i class="fas fa-hourglass-half" style="color:var(--text-muted)"></i>
+                    </div>
+                    <div class="sec-bd" style="display:flex;flex-direction:column;gap:8px">
+                        <div style="display:flex;gap:6px">
+                            <input type="number" id="lateMinutes" placeholder="الدقائق"
+                                   onwheel="this.blur()" class="d-input" style="flex:1">
+                            <button onclick="addLateness()" class="act-btn orange"
+                                    style="white-space:nowrap;padding:9px 14px">خصم</button>
+                        </div>
+                        <p id="latePreview" class="hidden"
+                           style="color:#fb923c;font-size:11px;text-align:center;font-weight:900"></p>
+                    </div>
+                </div>
+
+                <!-- Financial Actions -->
+                <div class="sec">
+                    <div class="sec-hd">
+                        <span>ماليات</span>
+                        <i class="fas fa-money-bill-wave" style="color:var(--text-muted)"></i>
+                    </div>
+                    <div class="sec-bd" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                        <button onclick="addLogSmart('bonus','مكافأة')" class="act-btn emerald">💰 مكافأة</button>
+                        <button onclick="addLogSmart('loan','سلفة')"   class="act-btn blue">💳 سلفة</button>
+                    </div>
+                </div>
+
+                <!-- Deductions -->
+                <div class="sec">
+                    <div class="sec-hd">
+                        <span>خصومات</span>
+                        <i class="fas fa-minus-circle" style="color:var(--text-muted)"></i>
+                    </div>
+                    <div class="sec-bd" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                        <button onclick="addLogSmart('deduct','ربع يوم',0.25,true)"    class="act-btn rose">ربع يوم</button>
+                        <button onclick="addLogSmart('deduct','نصف يوم',0.5,true)"     class="act-btn rose">نصف يوم</button>
+                        <button onclick="addLogSmart('deduct','يوم كامل',1,true)"      class="act-btn rose">يوم كامل</button>
+                        <button onclick="addLogSmart('deduct','يومين',2,true)"         class="act-btn rose">يومين</button>
+                        <button onclick="addLogSmart('deduct','غياب بدون إذن',2,true)" class="act-btn rose"
+                                style="grid-column:span 2">غياب بدون إذن (يومين)</button>
+                        <button onclick="addLogSmart('deduct','جزاء مباشر',3,true)"   class="act-btn danger"
+                                style="grid-column:span 2;font-size:13px">⚠️ خصم 3 أيام - جزاء مباشر</button>
+                    </div>
+                </div>
+
+            </div><!-- /tab-actions -->
+
+            <!-- ── Tab: Medical ── -->
+            <div id="tab-medical" style="display:none;flex-direction:column;gap:10px">
+                <div style="background:rgba(139,92,246,.06);border:1px solid rgba(139,92,246,.15);border-radius:10px;padding:10px 12px;font-size:11px;font-weight:700;color:#c4b5fd">
+                    <i class="fas fa-info-circle" style="margin-left:4px"></i>الإجازة المرضية لا تُخصم. فواتير العلاج تُضاف للمرتب القادم.
+                </div>
+                <div class="sec">
+                    <div class="sec-hd">
+                        <span>تسجيل فاتورة علاج</span>
+                        <i class="fas fa-file-medical" style="color:var(--text-muted)"></i>
+                    </div>
+                    <div class="sec-bd" style="display:flex;flex-direction:column;gap:8px">
+                        <input type="text"   id="med-hospital" placeholder="اسم المستشفى / العيادة"   class="d-input">
+                        <input type="text"   id="med-desc"     placeholder="وصف الحالة / التقرير"      class="d-input">
+                        <input type="number" id="med-amount"   placeholder="قيمة الفاتورة (ج.م)"
+                               onwheel="this.blur()" class="d-input" style="text-align:center">
+                        <button onclick="addMedicalExpense()" class="act-btn violet" style="padding:11px">
+                            + إضافة للمرتب القادم
+                        </button>
+                    </div>
+                </div>
+                <div id="medicalLogs" style="display:flex;flex-direction:column;gap:6px"></div>
+            </div><!-- /tab-medical -->
+
+            <!-- ── Tab: History ── -->
+            <div id="tab-history" style="display:none;flex-direction:column;gap:10px">
+                <div style="display:flex;gap:5px;flex-wrap:wrap">
+                    <button onclick="filterHistory('all')"     id="f-all"     class="fbtn active">الكل</button>
+                    <button onclick="filterHistory('h')"       id="f-h"       class="fbtn" style="color:var(--accent-emerald)">حضور</button>
+                    <button onclick="filterHistory('g')"       id="f-g"       class="fbtn" style="color:var(--accent-rose)">غياب</button>
+                    <button onclick="filterHistory('r')"       id="f-r"       class="fbtn" style="color:#a5b4fc">رسمي</button>
+                    <button onclick="filterHistory('m')"       id="f-m"       class="fbtn" style="color:#fcd34d">مرضي</button>
+                    <button onclick="filterHistory('v')"       id="f-v"       class="fbtn" style="color:#c4b5fd">عيد/رسمية</button>
+                    <button onclick="filterHistory('medical')" id="f-medical" class="fbtn" style="color:#c4b5fd">فواتير طبية</button>
+                    <button onclick="filterHistory('extra')"   id="f-extra"   class="fbtn" style="color:var(--accent-emerald)">إضافي</button>
+                    <button onclick="filterHistory('late')"    id="f-late"    class="fbtn" style="color:#fb923c">تأخيرات</button>
+                    <button onclick="filterHistory('bonus')"   id="f-bonus"   class="fbtn" style="color:var(--accent-blue)">مكافآت وسلف</button>
+                    <button onclick="filterHistory('deduct')"  id="f-deduct"  class="fbtn" style="color:var(--accent-rose)">خصومات</button>
+                </div>
+                <div id="logContainer" style="display:flex;flex-direction:column;gap:6px"></div>
+            </div><!-- /tab-history -->
+
+        </div><!-- /padding wrapper -->
+    </div><!-- /drawer-panel -->
+</div><!-- /drawerOverlay -->
+
+<!-- ══════════════════════ SCRIPTS ══════════════════════ -->
+<!-- Load order matters: state → logic → render → actions → drawer → print → app -->
+<script src="storage.js"></script>
+<script src="salary.js"></script>
+<script src="render.js"></script>
+<script src="actions.js"></script>
+<script src="drawer.js"></script>
+<script src="print.js"></script>
+<script src="app.js"></script>
+
+<!-- Service Worker (optional PWA) -->
+<script>
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+</script>
+
+</body>
+</html>
